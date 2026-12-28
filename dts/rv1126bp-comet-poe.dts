@@ -1,0 +1,416 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * GL.iNet Comet PoE (GL-RM1PE), a KVM with an RV1126B-P.
+ *
+ * Copyright (c) 2025 Rockchip Electronics Co., Ltd.
+ * Copyright (c) 2026 The Gluur authors
+ *
+ * The wiring is from rv1126bp-gl-rm1-poe.dts, -poe.dtsi and -poe-cam.dtsi in the kernel that GL.iNet published
+ * (github.com/gl-inet/kernel-6.1, commit 72f030f4). Left out: the display, Wi-Fi, the NPU, the camera parts of the
+ * chip and the entries for the identity of the device at GL.iNet.
+ *
+ * This has never started on a device.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/input/input.h>
+#include "rv1126bp.dtsi"
+
+/ {
+	model = "GL.iNet Comet PoE";
+	compatible = "glinet,rm1-poe", "rockchip,rv1126bp", "rockchip,rv1126b";
+
+	chosen {
+		bootargs = "earlycon=uart8250,mmio32,0x20810000 console=ttyFIQ0";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			interrupt-parent = <&gpio5>;
+			interrupts = <RK_PD4 IRQ_TYPE_EDGE_BOTH>;
+		};
+	};
+
+	/* The sound of the HDMI input. */
+	hdmiin-sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,mclk-fs = <256>;
+		simple-audio-card,name = "hdmi-in";
+		simple-audio-card,bitclock-master = <&hdmiin_codec>;
+		simple-audio-card,frame-master = <&hdmiin_codec>;
+
+		simple-audio-card,cpu {
+			sound-dai = <&sai2>;
+		};
+
+		hdmiin_codec: simple-audio-card,codec {
+			sound-dai = <&hdmiin_dummy>;
+		};
+	};
+
+	hdmiin_dummy: dummy-codec {
+		compatible = "rockchip,dummy-codec";
+		#sound-dai-cells = <0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&sai2m1_mclk_pins>;
+	};
+
+	vcc5v0_sys: vcc5v0-sys {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_sys";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+	};
+
+	vcc3v3_sys: vcc3v3-sys {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_sys";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+
+	vcc_1v8: vcc-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v8";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+
+	vdd_arm: vdd-arm {
+		compatible = "pwm-regulator";
+		pwms = <&pwm0_8ch_0 0 5000 1>;
+		pwm-supply = <&vcc3v3_sys>;
+		regulator-name = "vdd_arm";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <800000>;
+		regulator-max-microvolt = <1150000>;
+		regulator-init-microvolt = <1000000>;
+		regulator-settling-time-up-us = <250>;
+	};
+
+	/* One voltage for the logic, the NPU and the encoder. */
+	vdd_logic: vdd-logic {
+		compatible = "pwm-regulator";
+		pwms = <&pwm0_8ch_1 0 5000 1>;
+		pwm-supply = <&vcc3v3_sys>;
+		regulator-name = "vdd_logic";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <850000>;
+		regulator-max-microvolt = <950000>;
+		regulator-init-microvolt = <925000>;
+		regulator-settling-time-up-us = <250>;
+	};
+
+	/*
+	 * Power of the HDMI chip. Rockchip's driver for it does not switch these, so they stay on. GL.iNet gives no order;
+	 * here the core comes first.
+	 */
+	vcc1v2_hdmi: vcc1v2-hdmi {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc1v2_hdmi";
+		regulator-always-on;
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		enable-active-high;
+		gpio = <&gpio7 RK_PA0 GPIO_ACTIVE_HIGH>;
+		startup-delay-us = <10000>;
+	};
+
+	vcc3v3_hdmi: vcc3v3-hdmi {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3_hdmi";
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		enable-active-high;
+		gpio = <&gpio7 RK_PA6 GPIO_ACTIVE_HIGH>;
+		startup-delay-us = <10000>;
+		vin-supply = <&vcc1v2_hdmi>;
+	};
+
+	/* For devices at the USB socket, such as the power extension. */
+	vcc5v0_usb_host: vcc5v0-usb-host {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc5v0_usb_host";
+		regulator-always-on;
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		enable-active-high;
+		gpio = <&gpio0 RK_PC7 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&usb_host_en>;
+		vin-supply = <&vcc5v0_sys>;
+	};
+};
+
+&cpu0 {
+	cpu-supply = <&vdd_arm>;
+};
+
+/* ---- The picture: HDMI chip, CSI-2 with four lanes, straight into memory. The camera processor stays off. ---- */
+
+&i2c1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1m2_pins>;
+	/* GL.iNet: the signals on this board are not good enough for more. */
+	clock-frequency = <100000>;
+	status = "okay";
+
+	/* Never write to the memory with the program of this chip. */
+	hdmi_in: hdmi-bridge@2b {
+		compatible = "lontium,lt6911c";
+		reg = <0x2b>;
+		clocks = <&cru CLK_MIPI1_OUT2IO>;
+		clock-names = "xvclk";
+		power-domains = <&power RV1126B_PD_VDO>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_clk0_pins>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <RK_PA3 IRQ_TYPE_EDGE_RISING>;
+		reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
+		plugin-det-gpios = <&gpio4 RK_PA6 GPIO_ACTIVE_HIGH>;
+		rockchip,camera-module-index = <0>;
+		rockchip,camera-module-facing = "back";
+		rockchip,camera-module-name = "HDMI-IN";
+		rockchip,camera-module-lens-name = "none";
+
+		port {
+			hdmi_in_out: endpoint {
+				remote-endpoint = <&dphy0_in>;
+				data-lanes = <1 2 3 4>;
+			};
+		};
+	};
+};
+
+&csi2_dphy0 {
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			dphy0_in: endpoint@1 {
+				reg = <1>;
+				remote-endpoint = <&hdmi_in_out>;
+				data-lanes = <1 2 3 4>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			dphy0_out: endpoint@0 {
+				reg = <0>;
+				remote-endpoint = <&csi0_in>;
+			};
+		};
+	};
+};
+
+&mipi0_csi2 {
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			csi0_in: endpoint@1 {
+				reg = <1>;
+				remote-endpoint = <&dphy0_out>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			csi0_out: endpoint@0 {
+				reg = <0>;
+				remote-endpoint = <&cif_in>;
+			};
+		};
+	};
+};
+
+&rkcif {
+	status = "okay";
+};
+
+&rkcif_mipi_lvds {
+	status = "okay";
+
+	port {
+		cif_in: endpoint {
+			remote-endpoint = <&csi0_out>;
+		};
+	};
+};
+
+&rkcif_mmu {
+	status = "okay";
+};
+
+&mpp_srv {
+	status = "okay";
+};
+
+&rkdvbm {
+	status = "okay";
+};
+
+&rkvenc {
+	venc-supply = <&vdd_logic>;
+	status = "okay";
+};
+
+&rkvenc_mmu {
+	status = "okay";
+};
+
+&sai2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&sai2m1_lrck_pins
+		     &sai2m1_sclk_pins
+		     &sai2m1_sdi0_pins>;
+	status = "okay";
+};
+
+/* ---- Storage and network ---- */
+
+&emmc {
+	bus-width = <8>;
+	cap-mmc-highspeed;
+	mmc-hs200-1_8v;
+	rockchip,default-sample-phase = <90>;
+	non-removable;
+	no-sdio;
+	no-sd;
+	status = "okay";
+};
+
+&gmac {
+	phy-mode = "rgmii";
+	clock_in_out = "output";
+	snps,reset-gpio = <&gpio5 RK_PA2 GPIO_ACTIVE_LOW>;
+	snps,reset-active-low;
+	snps,reset-delays-us = <0 20000 100000>;
+	phy-supply = <&vcc3v3_sys>;
+	assigned-clocks = <&cru CLK_MAC_OUT2IO>;
+	assigned-clock-rates = <25000000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&ethm1_miim_pins
+		     &ethm1_tx_bus2_pins
+		     &ethm1_rx_bus2_pins
+		     &ethm1_rgmii_clk_pins
+		     &ethm1_rgmii_bus_pins
+		     &eth_clk_25mm1_out_pins>;
+	tx_delay = <0x36>;
+	rx_delay = <0x2c>;
+	phy-handle = <&rgmii_phy>;
+	status = "okay";
+};
+
+&mdio {
+	rgmii_phy: phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0x1>;
+		clocks = <&cru CLK_MAC_OUT2IO>;
+	};
+};
+
+/* ---- USB: one port is the keyboard, mouse and drive for the computer, the other a socket for devices ---- */
+
+&usb2phy {
+	status = "okay";
+};
+
+&usb2phy_otg {
+	status = "okay";
+};
+
+&usb2phy_host {
+	phy-supply = <&vcc5v0_usb_host>;
+	status = "okay";
+};
+
+&usb_drd_dwc3 {
+	extcon = <&usb2phy>;
+	status = "okay";
+};
+
+&usb_host_ehci {
+	status = "okay";
+};
+
+&usb_host_ohci {
+	status = "okay";
+};
+
+/* ---- The rest ---- */
+
+/* The serial console, 1500000 baud, 3.3 V. */
+&fiq_debugger {
+	status = "okay";
+};
+
+&pwm0_8ch_0 {
+	status = "okay";
+};
+
+&pwm0_8ch_1 {
+	status = "okay";
+};
+
+&rng {
+	status = "okay";
+};
+
+&saradc0 {
+	vref-supply = <&vcc_1v8>;
+	status = "okay";
+};
+
+&tsadc {
+	status = "okay";
+};
+
+&wdt {
+	status = "okay";
+};
+
+&pinctrl {
+	usb {
+		usb_host_en: usb-host-en {
+			rockchip,pins = <0 RK_PC7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
