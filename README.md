@@ -1,5 +1,8 @@
 # Linux for RV1126B KVM devices
 
+> [!IMPORTANT]
+> **This repository has moved.** The kernel is now in [gluur/gluur, in `soc/rv1126`](https://github.com/gluur/gluur/tree/main/soc/rv1126), with Linux 6.1. The history here stays readable.
+
 This repository builds Rockchip's Linux 6.1 for the GL.iNet Comet PoE (GL-RM1PE), a KVM device with an RV1126B-P.
 
 It is a part of Gluur, open source software to see and control a computer from a browser.
